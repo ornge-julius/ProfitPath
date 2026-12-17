@@ -17,7 +17,7 @@ class TradeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     symbol: str = Field(min_length=1)
-    position_type: int = Field(ge=0, le=1)  # 0 = put, 1 = call
+    position_type: int = Field(ge=1, le=2)  # 1 = call, 2 = put, matching getTradeTypeNumber in src/utils/calculations.js
     entry_price: float = Field(ge=0)
     exit_price: Optional[float] = Field(default=None, ge=0)
     quantity: int = Field(gt=0)

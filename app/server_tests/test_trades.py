@@ -65,7 +65,7 @@ def client():
 def make_trade(**overrides):
     trade = {
         "symbol": "SPY",
-        "position_type": 0,
+        "position_type": 2,
         "entry_price": 1.62,
         "exit_price": 1.85,
         "quantity": 2,
@@ -158,3 +158,10 @@ def test_supabase_error_returns_400(client, fake_supabase):
     response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
     assert response.status_code == 400
     assert "row-level security" in response.json()["detail"]
+
+
+def test_zero_position_type_is_rejected(client, fake_supabase):
+    # The app only understands 1 (call) and 2 (put), so 0 must not reach the database.
+    body = make_body([make_trade(position_type=0)])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 422
