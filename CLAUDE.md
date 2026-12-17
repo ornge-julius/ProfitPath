@@ -14,7 +14,7 @@ Options trading journal. React (CRA) frontend plus one Python API endpoint, both
 - Frontend: `cd app && npm install && npm start` (dev), `npm run build`, `npm test`.
 - API tests: `cd app && pip install -r requirements.txt -r server_tests/requirements-dev.txt && pytest server_tests`.
 - API locally: `cd app && uvicorn api.trades:app --reload` (install `uvicorn` first), or `vercel dev`.
-- Docker: `docker compose up --build -d` from the repo root.
+- Docker: `docker compose up --build -d` from the repo root. `web` (nginx + React build) is on `http://localhost`. `api` (`app/Dockerfile.api`, uvicorn with `--reload`, `app/api` mounted) is on `http://localhost:8001/api/trades`. Host port 8001 because 8000 is often taken on this machine.
 
 ## Env vars
 `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`. The API reuses the two Supabase vars at runtime, so it needs no config of its own.

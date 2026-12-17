@@ -244,6 +244,7 @@ You can run the application using Docker Compose, which simplifies the setup pro
       docker compose up --build -d
       ```
     - The application will be available at [http://localhost](http://localhost).
+    - The trade ingest API runs as a separate `api` service at `http://localhost:8001/api/trades`. It reloads when you save changes in `app/api/`. Run `docker compose up --build` after changing `app/requirements.txt`.
 
 4.  **Stop the Application**:
     ```bash
@@ -424,6 +425,8 @@ Rules:
 | `400` | Supabase refused the insert (for example, row-level security) |
 
 ### Running locally
+
+With Docker, `docker compose up --build -d` starts the API at `http://localhost:8001/api/trades` with hot reload (see [Docker Setup](#docker-setup)). Without Docker:
 
 ```bash
 cd app
