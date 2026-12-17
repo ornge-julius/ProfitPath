@@ -9,6 +9,7 @@ This project brings together my passions for coding and trading to give me a cle
 - **Multi-Account Management**: Create, edit, delete, and switch between multiple trading accounts, with a dedicated Accounts page for comparing balances across accounts
 - **Trade Management**: Add, edit, view, and delete detailed trade information with inline editing
 - **Tag System**: Organize trades with custom tags, including color customization and usage tracking
+- **Trade Ingest API**: `POST /api/trades` lets an agent or script upload trades as JSON (see [Trade Ingest API](#trade-ingest-api))
 - **Performance Analytics**: Real-time calculation of win rate, P&L, average win/loss, profit factor, expectancy, streaks, and account balance
 
 ### Data Visualization
@@ -56,12 +57,22 @@ This project brings together my passions for coding and trading to give me a cle
 - **Recharts** - Responsive charting library
 - **Lucide React** - Modern icon library
 - **Supabase** - Hosted PostgreSQL database and authentication
+- **FastAPI (Python)** - Trade ingest API, deployed as a Vercel Python function
 - **GSAP** - Professional-grade animations
 - **Motion** - React animation library (Framer Motion fork)
 - **date-fns** - Modern date utility library
 - **Vercel Analytics** - Performance monitoring and analytics
 
 ## Project Structure
+
+```
+app/
+├── api/
+│   └── trades.py            # FastAPI trade ingest endpoint (Vercel Python function)
+├── server_tests/            # pytest tests for the API
+├── requirements.txt         # Python dependencies for the API
+└── src/                     # React app (below)
+```
 
 ```
 app/src/
@@ -276,7 +287,8 @@ You can run the application using Docker Compose, which simplifies the setup pro
   result: 1 | 0,           // Trade outcome (1=WIN, 0=LOSS)
   option: string,          // Option contract description
   source: string,          // Trade idea source
-  account_id: number       // Associated account
+  account_id: string,      // Associated account (UUID)
+  user_id: string          // Owning Supabase user (UUID)
 }
 ```
 
@@ -338,6 +350,90 @@ You can run the application using Docker Compose, which simplifies the setup pro
 | `/settings` | SettingsView | Appearance, starting balance, and session |
 | `/comparison` | — | Redirects to `/insights` (batch comparison now lives there) |
 
+## Trade Ingest API
+
+`POST /api/trades` inserts trades that are already parsed into JSON. It is built for agents and scripts that read broker exports and upload the results. The code is in `app/api/trades.py`. Vercel deploys it as a Python function next to the React app, so no extra setup is needed.
+
+### Authentication
+
+Send a Supabase user access token in the `Authorization` header. The insert runs as that user, so Supabase row-level security decides what they can write. Get a token with your email and password:
+
+```bash
+curl -X POST "$REACT_APP_SUPABASE_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $REACT_APP_SUPABASE_ANON_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@example.com", "password": "..."}'
+```
+
+Use `access_token` from the response. It expires after about one hour. To get a new one, send the `refresh_token` with `grant_type=refresh_token`. Each refresh returns a new refresh token, so save it for next time.
+
+### Request
+
+```bash
+curl -X POST https://<your-app>/api/trades \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @trades.json
+```
+
+```json
+{
+  "account_id": "f5bf8559-5779-47ce-ba65-75737aed3622",
+  "trades": [
+    {
+      "symbol": "SPY",
+      "position_type": 2,
+      "entry_price": 1.62,
+      "exit_price": 1.85,
+      "quantity": 1,
+      "entry_date": "2025-09-16T00:00:00",
+      "exit_date": "2025-09-16T00:00:00",
+      "option": "SPY 9/17/2025 Put $658.00",
+      "result": 1,
+      "profit": 22.91
+    }
+  ]
+}
+```
+
+| Field | Required | Notes |
+|-------|----------|-------|
+| `symbol` | yes | Ticker, for example `SPY` |
+| `position_type` | yes | `1` = CALL, `2` = PUT |
+| `entry_price` | yes | Price per contract |
+| `quantity` | yes | Number of contracts, more than 0 |
+| `entry_date` | yes | ISO 8601 date or datetime |
+| `exit_price`, `exit_date` | no | Leave out for open trades |
+| `profit` | no | If left out, computed as `(exit - entry) * 100 * quantity`. Send it to keep fees in the number |
+| `result` | no | `1` = WIN, `0` = LOSS |
+| `option`, `reasoning`, `notes` | no | Text, default `""` |
+| `source` | no | Default `"API"` |
+
+Rules:
+- Only JSON is accepted. Unknown fields return `422`, so a typo fails instead of being dropped.
+- `user_id` comes from the token and `account_id` from the top level of the body. Do not send them on each trade.
+- Send 1 to 1000 trades per request. They go in as one insert, so either all of them are saved or none are.
+
+### Responses
+
+| Status | Meaning |
+|--------|---------|
+| `201` | Saved. Body: `{"inserted": n, "ids": [...]}` |
+| `401` | Missing, invalid, or expired token |
+| `422` | Body is not valid JSON or does not match the schema |
+| `400` | Supabase refused the insert (for example, row-level security) |
+
+### Running locally
+
+```bash
+cd app
+pip install -r requirements.txt
+export REACT_APP_SUPABASE_URL=... REACT_APP_SUPABASE_ANON_KEY=...
+uvicorn api.trades:app --reload   # or: vercel dev
+```
+
+`uvicorn` is not in `requirements.txt`. Install it with `pip install uvicorn` if you use it.
+
 ## Development Notes
 
 ### Code Quality
@@ -350,6 +446,7 @@ You can run the application using Docker Compose, which simplifies the setup pro
 - Component testing ready with React Testing Library
 - Reducer testing support
 - Utility function testing
+- API tests: `cd app && pip install -r requirements.txt -r server_tests/requirements-dev.txt && pytest server_tests`
 
 ## Contributing
 
