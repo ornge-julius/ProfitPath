@@ -1,11 +1,21 @@
 services:
-  web:
+  frontend:
+    # React app served by nginx. The build reads frontend/.env inside the image.
     build:
-      context: ./app
-      args:
-        - REACT_APP_SUPABASE_URL=${REACT_APP_SUPABASE_URL}
-        - REACT_APP_SUPABASE_ANON_KEY=${REACT_APP_SUPABASE_ANON_KEY}
+      context: ./frontend
     ports:
       - "80:80"
+
+  backend:
+    # FastAPI app. Reads SUPABASE_URL and SUPABASE_ANON_KEY from backend/.env.
+    build:
+      context: ./backend
+    # Host port 8001 because 8000 is often taken by other local tools.
+    ports:
+      - "8001:8000"
     env_file:
-      - ./app/.env
+      - ./backend/.env
+    # Mount the source and reload on save, so code edits show up without a rebuild.
+    volumes:
+      - ./backend:/app
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

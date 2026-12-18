@@ -1,0 +1,163 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+import main
+
+ACCOUNT_ID = "f5bf8559-5779-47ce-ba65-75737aed3622"
+USER_ID = "7c2bb6e3-c000-4c1d-8402-d83c96bfadd0"
+AUTH_HEADER = {"Authorization": "Bearer good-token"}
+
+
+class FakeSupabase:
+    """Records what the endpoint does instead of calling Supabase."""
+
+    def __init__(self, valid_token="good-token", insert_error=None):
+        self.valid_token = valid_token
+        self.insert_error = insert_error
+        self.postgrest_token = None
+        self.inserted_rows = None
+        self.auth = SimpleNamespace(get_user=self.get_user)
+        self.postgrest = SimpleNamespace(auth=self.set_postgrest_token)
+
+    def get_user(self, token):
+        if token != self.valid_token:
+            raise Exception("invalid JWT")
+        return SimpleNamespace(user=SimpleNamespace(id=USER_ID))
+
+    def set_postgrest_token(self, token):
+        self.postgrest_token = token
+
+    def table(self, name):
+        assert name == "trades"
+        return self
+
+    def insert(self, rows):
+        self.inserted_rows = rows
+        return self
+
+    def execute(self):
+        if self.insert_error:
+            raise Exception(self.insert_error)
+        data = []
+        for index, _row in enumerate(self.inserted_rows):
+            data.append({"id": index + 1})
+        return SimpleNamespace(data=data)
+
+
+@pytest.fixture
+def fake_supabase(monkeypatch):
+    fake = FakeSupabase()
+    monkeypatch.setattr(main, "get_supabase_client", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def client():
+    return TestClient(main.app)
+
+
+def make_trade(**overrides):
+    trade = {
+        "symbol": "SPY",
+        "position_type": 2,
+        "entry_price": 1.62,
+        "exit_price": 1.85,
+        "quantity": 2,
+        "entry_date": "2025-09-16T00:00:00",
+        "exit_date": "2025-09-16T00:00:00",
+    }
+    trade.update(overrides)
+    return trade
+
+
+def make_body(trades_list=None):
+    if trades_list is None:
+        trades_list = [make_trade()]
+    return {"account_id": ACCOUNT_ID, "trades": trades_list}
+
+
+def test_missing_auth_header_returns_401(client, fake_supabase):
+    response = client.post("/api/trades", json=make_body())
+    assert response.status_code == 401
+    assert fake_supabase.inserted_rows is None
+
+
+def test_invalid_token_returns_401(client, fake_supabase):
+    response = client.post("/api/trades", json=make_body(), headers={"Authorization": "Bearer bad"})
+    assert response.status_code == 401
+    assert fake_supabase.inserted_rows is None
+
+
+def test_unknown_field_returns_422(client, fake_supabase):
+    body = make_body([make_trade(entryPrice=1.0)])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 422
+    assert fake_supabase.inserted_rows is None
+
+
+def test_non_json_body_returns_422(client, fake_supabase):
+    headers = {"Content-Type": "text/csv", **AUTH_HEADER}
+    response = client.post("/api/trades", content="symbol,quantity\nSPY,1", headers=headers)
+    assert response.status_code == 422
+    assert fake_supabase.inserted_rows is None
+
+
+def test_empty_trades_list_returns_422(client, fake_supabase):
+    response = client.post("/api/trades", json=make_body([]), headers=AUTH_HEADER)
+    assert response.status_code == 422
+
+
+def test_profit_is_computed_when_missing(client, fake_supabase):
+    response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
+    assert response.status_code == 201
+    # (1.85 * 100 - 1.62 * 100) * 2 = 46
+    assert fake_supabase.inserted_rows[0]["profit"] == pytest.approx(46.0)
+
+
+def test_profit_is_kept_when_sent(client, fake_supabase):
+    body = make_body([make_trade(profit=22.91)])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 201
+    assert fake_supabase.inserted_rows[0]["profit"] == 22.91
+
+
+def test_open_trade_without_exit_has_no_profit(client, fake_supabase):
+    body = make_body([make_trade(exit_price=None, exit_date=None)])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 201
+    assert fake_supabase.inserted_rows[0]["profit"] is None
+
+
+def test_rows_get_ownership_from_server_and_insert_as_user(client, fake_supabase):
+    body = make_body([make_trade(), make_trade(symbol="QQQ")])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+
+    assert response.status_code == 201
+    assert response.json() == {"inserted": 2, "ids": [1, 2]}
+    assert fake_supabase.postgrest_token == "good-token"
+    for row in fake_supabase.inserted_rows:
+        assert row["user_id"] == USER_ID
+        assert row["account_id"] == ACCOUNT_ID
+        assert row["source"] == "API"
+
+
+def test_user_id_in_payload_is_rejected(client, fake_supabase):
+    body = make_body([make_trade(user_id="someone-else")])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 422
+
+
+def test_supabase_error_returns_400(client, fake_supabase):
+    fake_supabase.insert_error = "new row violates row-level security policy"
+    response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
+    assert response.status_code == 400
+    assert "row-level security" in response.json()["detail"]
+
+
+def test_zero_position_type_is_rejected(client, fake_supabase):
+    # The app only understands 1 (call) and 2 (put), so 0 must not reach the database.
+    body = make_body([make_trade(position_type=0)])
+    response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
+    assert response.status_code == 422
