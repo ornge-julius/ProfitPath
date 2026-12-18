@@ -12,12 +12,8 @@ RUN npm install
 # Copy source code
 COPY . .
 
-# Build the application
-ARG REACT_APP_SUPABASE_URL
-ARG REACT_APP_SUPABASE_ANON_KEY
-ENV REACT_APP_SUPABASE_URL=$REACT_APP_SUPABASE_URL
-ENV REACT_APP_SUPABASE_ANON_KEY=$REACT_APP_SUPABASE_ANON_KEY
-
+# Build the application. CRA reads the REACT_APP_* values from the copied .env
+# and bakes them into the public bundle, same as `npm run build` on your machine.
 RUN npm run build
 
 # Production Stage
@@ -25,6 +21,9 @@ FROM nginx:alpine
 
 # Copy build artifacts from build stage
 COPY --from=build /app/build /usr/share/nginx/html
+
+# Serve index.html for client-side routes like /history so refreshes work
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Expose port 80
 EXPOSE 80

@@ -1,4 +1,7 @@
-"""Trade ingest endpoint. Vercel serves this file at POST /api/trades."""
+"""ProfitPath backend: trade ingest API at POST /api/trades.
+
+Vercel detects this file as a FastAPI app. Locally it runs with uvicorn (see Dockerfile).
+"""
 
 import os
 from datetime import datetime
@@ -17,7 +20,7 @@ class TradeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     symbol: str = Field(min_length=1)
-    position_type: int = Field(ge=1, le=2)  # 1 = call, 2 = put, matching getTradeTypeNumber in src/utils/calculations.js
+    position_type: int = Field(ge=1, le=2)  # 1 = call, 2 = put, matching getTradeTypeNumber in frontend/src/utils/calculations.js
     entry_price: float = Field(ge=0)
     exit_price: Optional[float] = Field(default=None, ge=0)
     quantity: int = Field(gt=0)
@@ -40,14 +43,13 @@ class IngestRequest(BaseModel):
 
 
 def get_supabase_client() -> Client:
-    # Reuse the env vars the React app already has in Vercel.
-    url = os.environ["REACT_APP_SUPABASE_URL"]
-    anon_key = os.environ["REACT_APP_SUPABASE_ANON_KEY"]
+    url = os.environ["SUPABASE_URL"]
+    anon_key = os.environ["SUPABASE_ANON_KEY"]
     return create_client(url, anon_key)
 
 
 def calculate_profit(entry_price: float, exit_price: float, quantity: int) -> float:
-    # Same formula as calculateProfit in src/utils/calculations.js.
+    # Same formula as calculateProfit in frontend/src/utils/calculations.js.
     return (exit_price * 100 - entry_price * 100) * quantity
 
 

@@ -1,5 +1,5 @@
-<img width="400" height="87" alt="ProfitPath" src="./app/src/assets/brand/logo-lockup-dark.png#gh-dark-mode-only" />
-<img width="400" height="87" alt="ProfitPath" src="./app/src/assets/brand/logo-lockup-light.png#gh-light-mode-only" />
+<img width="400" height="87" alt="ProfitPath" src="./frontend/src/assets/brand/logo-lockup-dark.png#gh-dark-mode-only" />
+<img width="400" height="87" alt="ProfitPath" src="./frontend/src/assets/brand/logo-lockup-light.png#gh-light-mode-only" />
 
 # ProfitPath
 This project brings together my passions for coding and trading to give me a clearer, data‑driven view of my performance and decision‑making.  It helps me analyze my trading habits and strategies so I can systematically track and refine my path to consistent profitability.
@@ -65,17 +65,27 @@ This project brings together my passions for coding and trading to give me a cle
 
 ## Project Structure
 
+The repo has two independent apps. Each one has its own Dockerfile, env file and Vercel project.
+
 ```
-app/
-├── api/
-│   └── trades.py            # FastAPI trade ingest endpoint (Vercel Python function)
-├── server_tests/            # pytest tests for the API
-├── requirements.txt         # Python dependencies for the API
-└── src/                     # React app (below)
+frontend/                    # React app (CRA), served by nginx in Docker
+├── src/                     # App code (below)
+├── Dockerfile
+├── nginx.conf
+└── .env                     # REACT_APP_* values (not committed)
+backend/                     # FastAPI trade ingest API
+├── main.py                  # The FastAPI app (Vercel detects it on its own)
+├── tests/                   # pytest tests
+├── requirements.txt         # Runtime dependencies
+├── requirements-dev.txt     # Test dependencies
+├── Dockerfile
+├── .env.example             # Copy to .env
+└── .env                     # SUPABASE_URL, SUPABASE_ANON_KEY (not committed)
+docker-compose.yml           # Runs both apps together
 ```
 
 ```
-app/src/
+frontend/src/
 ├── components/
 │   ├── charts/              # Data visualization components
 │   │   ├── AccountComparisonChart.jsx
@@ -206,7 +216,7 @@ ProfitPath uses a custom **Monochrome Luxe** design system featuring:
 1. Clone the repository
 2. Install dependencies:
    ```bash
-   cd app
+   cd frontend
    npm install
    ```
 3. Configure environment variables (see below)
@@ -228,23 +238,17 @@ You can run the application using Docker Compose, which simplifies the setup pro
 1.  **Prerequisites**:
     - Docker and Docker Compose installed on your machine.
 
-2.  **Environment Variables**:
-    - Ensure you have a `.env` file in the **root directory** of the project (same level as `docker-compose.yml`).
-    - This file must contain your Supabase credentials:
-      ```env
-      REACT_APP_SUPABASE_URL=your-supabase-url
-      REACT_APP_SUPABASE_ANON_KEY=your-anon-key
-      REACT_APP_DEMO_USER_ID=demo-user-id
-      REACT_APP_DEMO_AUTH_USER_ID=demo-auth-user-id
-      ```
+2.  **Environment Variables**: each app reads its own file.
+    - `frontend/.env`: the `REACT_APP_*` values (see [Supabase Configuration](#supabase-configuration)). They are baked into the React build, so rebuild after changing them.
+    - `backend/.env`: copy `backend/.env.example` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY`. These are the same Supabase URL and anon key the frontend uses.
 
 3.  **Run with Docker**:
-    - Start the application in detached mode:
+    - Start both apps in detached mode:
       ```bash
       docker compose up --build -d
       ```
-    - The application will be available at [http://localhost](http://localhost).
-    - The trade ingest API runs as a separate `api` service at `http://localhost:8001/api/trades`. It reloads when you save changes in `app/api/`. Run `docker compose up --build` after changing `app/requirements.txt`.
+    - Frontend: [http://localhost](http://localhost).
+    - Backend: `http://localhost:8001/api/trades`, with interactive docs at `http://localhost:8001/docs`. It reloads when you save changes in `backend/`. Run `docker compose up --build` after changing `backend/requirements.txt`.
 
 4.  **Stop the Application**:
     ```bash
@@ -254,7 +258,7 @@ You can run the application using Docker Compose, which simplifies the setup pro
 ### Supabase Configuration
 
 1. Create a project at [Supabase](https://supabase.com/) and note the Project URL and anon key.
-2. Create a `.env` file in the `app/` directory with your credentials:
+2. Create a `.env` file in the `frontend/` directory with your credentials:
 
    ```env
    REACT_APP_SUPABASE_URL=your-supabase-url
@@ -353,15 +357,16 @@ You can run the application using Docker Compose, which simplifies the setup pro
 
 ## Trade Ingest API
 
-`POST /api/trades` inserts trades that are already parsed into JSON. It is built for agents and scripts that read broker exports and upload the results. The code is in `app/api/trades.py`. Vercel deploys it as a Python function next to the React app, so no extra setup is needed.
+`POST /api/trades` inserts trades that are already parsed into JSON. It is built for agents and scripts that read broker exports and upload the results. The code is in `backend/main.py`. It runs as its own service, separate from the React app (see [Deployment](#deployment)).
 
 ### Authentication
 
-Send a Supabase user access token in the `Authorization` header. The insert runs as that user, so Supabase row-level security decides what they can write. Get a token with your email and password:
+Send a Supabase user access token in the `Authorization` header. The insert runs as that user, so Supabase row-level security decides what they can write. Get a token with your email and password. The first line loads `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `backend/.env` into your terminal:
 
 ```bash
-curl -X POST "$REACT_APP_SUPABASE_URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $REACT_APP_SUPABASE_ANON_KEY" \
+set -a; source backend/.env; set +a
+curl -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $SUPABASE_ANON_KEY" \
   -H "Content-Type: application/json" \
   -d '{"email": "you@example.com", "password": "..."}'
 ```
@@ -371,7 +376,7 @@ Use `access_token` from the response. It expires after about one hour. To get a 
 ### Request
 
 ```bash
-curl -X POST https://<your-app>/api/trades \
+curl -X POST https://<your-backend>/api/trades \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d @trades.json
@@ -429,13 +434,24 @@ Rules:
 With Docker, `docker compose up --build -d` starts the API at `http://localhost:8001/api/trades` with hot reload (see [Docker Setup](#docker-setup)). Without Docker:
 
 ```bash
-cd app
-pip install -r requirements.txt
-export REACT_APP_SUPABASE_URL=... REACT_APP_SUPABASE_ANON_KEY=...
-uvicorn api.trades:app --reload   # or: vercel dev
+cd backend
+pip install -r requirements.txt uvicorn
+set -a; source .env; set +a
+uvicorn main:app --reload
 ```
 
-`uvicorn` is not in `requirements.txt`. Install it with `pip install uvicorn` if you use it.
+`uvicorn` is not in `requirements.txt` because Vercel does not need it.
+
+## Deployment
+
+Frontend and backend deploy as two Vercel projects from this one repo:
+
+| Vercel project | Root Directory | Framework | Environment variables |
+|----------------|----------------|-----------|-----------------------|
+| Frontend | `frontend` | Create React App (auto-detected) | `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, plus any other `REACT_APP_*` values |
+| Backend | `backend` | FastAPI (auto-detected from `main.py` and `requirements.txt`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY` |
+
+Neither project needs a `vercel.json`. The backend gets its own URL, for example `https://<backend-project>.vercel.app/api/trades`. The React app does not call the backend, so no CORS setup is needed.
 
 ## Development Notes
 
@@ -449,7 +465,7 @@ uvicorn api.trades:app --reload   # or: vercel dev
 - Component testing ready with React Testing Library
 - Reducer testing support
 - Utility function testing
-- API tests: `cd app && pip install -r requirements.txt -r server_tests/requirements-dev.txt && pytest server_tests`
+- Backend tests: `cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest`
 
 ## Contributing
 

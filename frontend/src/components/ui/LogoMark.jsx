@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * "Staircase Ascent" brand mark. Geometry must stay in sync with the
- * master source file: app/src/assets/logo-mark.svg
+ * master source file: frontend/src/assets/logo-mark.svg
  *
  * The staircase body uses currentColor so it inherits whatever text-color
  * classes are passed in (matching the wordmark's hover-to-gold behavior).

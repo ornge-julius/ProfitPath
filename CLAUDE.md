@@ -1,26 +1,28 @@
 # ProfitPath
 
-Options trading journal. React (CRA) frontend plus one Python API endpoint, both on Supabase and deployed together on Vercel. See `README.md` for features, routes and the full API reference.
+Options trading journal. Two independent apps in one repo, both on Supabase: a React frontend and a FastAPI backend. Each has its own Dockerfile, env file and Vercel project. See `README.md` for features, routes, the API reference and deployment.
 
 ## Layout
-- `app/` is the Vercel Root Directory. Everything deployed lives here.
-- `app/src/`: React 18 app in plain JavaScript (JSX, no TypeScript), Tailwind, Recharts. Talks to Supabase directly via `src/supabaseClient.js`.
-- `app/api/trades.py`: FastAPI trade ingest endpoint, `POST /api/trades`. Vercel turns every `.py` file in `app/api/` into a function.
-- `app/server_tests/`: pytest tests for the API. Keep tests out of `app/api/` or Vercel deploys them as functions.
+- `frontend/`: React 18 (CRA) in plain JavaScript (JSX, no TypeScript), Tailwind, Recharts. Talks to Supabase directly via `src/supabaseClient.js`. Never calls the backend. Vercel project Root Directory = `frontend`.
+- `backend/`: FastAPI trade ingest API. `main.py` holds the whole app (`POST /api/trades`). Vercel auto-detects it from `main.py` + `requirements.txt`, no `vercel.json`. Vercel project Root Directory = `backend`.
+- `backend/tests/`: pytest tests. `backend/pytest.ini` puts `backend/` on the import path.
+- `docker-compose.yml` (repo root): runs `frontend` and `backend` together.
 - `transform_trades.py` (repo root): one-off script that turns a Robinhood CSV into rows for the `trades` table. Not deployed.
 - `apps/` (repo root, untracked): old build output. Not part of the app.
 
 ## Commands
-- Frontend: `cd app && npm install && npm start` (dev), `npm run build`, `npm test`.
-- API tests: `cd app && pip install -r requirements.txt -r server_tests/requirements-dev.txt && pytest server_tests`.
-- API locally: `cd app && uvicorn api.trades:app --reload` (install `uvicorn` first), or `vercel dev`.
-- Docker: `docker compose up --build -d` from the repo root. `web` (nginx + React build) is on `http://localhost`. `api` (`app/Dockerfile.api`, uvicorn with `--reload`, `app/api` mounted) is on `http://localhost:8001/api/trades`. Host port 8001 because 8000 is often taken on this machine.
+- Frontend: `cd frontend && npm install && npm start` (dev), `npm run build`, `npm test`.
+- Backend tests: `cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest`.
+- Backend locally without Docker: `cd backend && pip install uvicorn && set -a; source .env; set +a; uvicorn main:app --reload`.
+- Docker: `docker compose up --build -d` from the repo root. Frontend (nginx) on `http://localhost`. Backend (uvicorn `--reload`, `backend/` mounted) on `http://localhost:8001/api/trades`. Host port 8001 because 8000 is often taken on this machine.
 
 ## Env vars
-`REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`. The API reuses the two Supabase vars at runtime, so it needs no config of its own.
+- `frontend/.env`: `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, idle timeout values. Baked into the bundle at build time, including the Docker build, which reads `frontend/.env` inside the image.
+- `backend/.env` (template: `backend/.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Read at runtime.
+- The root `.env` holds placeholders only. Nothing reads it.
 
 ## Data conventions
-- `trades.position_type`: `1` = CALL, `2` = PUT (`getTradeTypeNumber` in `app/src/utils/calculations.js`). The UI ignores other values. `transform_trades.py` still writes `0` for puts, so fix that before using it again.
+- `trades.position_type`: `1` = CALL, `2` = PUT (`getTradeTypeNumber` in `frontend/src/utils/calculations.js`). The UI ignores other values. `transform_trades.py` still writes `0` for puts, so fix that before using it again.
 - `trades.result`: `1` = WIN, `0` = LOSS.
 - `profit` = `(exit_price - entry_price) * 100 * quantity` (`calculateProfit`). Imported trades can carry their own profit that includes fees.
 - `account_id` and `user_id` are UUIDs. Supabase RLS scopes rows to the logged-in user.

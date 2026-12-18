@@ -1,4 +1,4 @@
-# Runs the FastAPI trade ingest endpoint locally. Vercel does not use this file.
+# Runs the backend locally. Vercel does not use this file.
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -7,8 +7,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt uvicorn
 
-COPY api ./api
+COPY main.py .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "api.trades:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

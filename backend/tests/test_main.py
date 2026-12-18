@@ -1,13 +1,9 @@
-import os
-import sys
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-# Make app/api importable without making it a package (Vercel treats every .py there as a function).
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "api"))
-import trades  # noqa: E402
+import main
 
 ACCOUNT_ID = "f5bf8559-5779-47ce-ba65-75737aed3622"
 USER_ID = "7c2bb6e3-c000-4c1d-8402-d83c96bfadd0"
@@ -53,13 +49,13 @@ class FakeSupabase:
 @pytest.fixture
 def fake_supabase(monkeypatch):
     fake = FakeSupabase()
-    monkeypatch.setattr(trades, "get_supabase_client", lambda: fake)
+    monkeypatch.setattr(main, "get_supabase_client", lambda: fake)
     return fake
 
 
 @pytest.fixture
 def client():
-    return TestClient(trades.app)
+    return TestClient(main.app)
 
 
 def make_trade(**overrides):
