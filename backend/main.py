@@ -42,7 +42,6 @@ class IngestRequest(BaseModel):
     # shortcut: 1000 trades per request keeps one insert inside Vercel's body and time limits, raise it if real imports need more.
     trades: List[TradeIn] = Field(min_length=1, max_length=1000)
 
-open a
 def get_supabase_client() -> Client:
     url = os.environ["SUPABASE_URL"]
     anon_key = os.environ["SUPABASE_ANON_KEY"]
