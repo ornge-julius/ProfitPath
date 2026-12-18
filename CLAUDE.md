@@ -4,7 +4,7 @@ Options trading journal. Two independent apps in one repo, both on Supabase: a R
 
 ## Layout
 - `frontend/`: React 18 (CRA) in plain JavaScript (JSX, no TypeScript), Tailwind, Recharts. Talks to Supabase directly via `src/supabaseClient.js`. Never calls the backend. Vercel project Root Directory = `frontend`.
-- `backend/`: FastAPI trade ingest API. `main.py` holds the whole app (`POST /api/trades`). Vercel auto-detects it from `main.py` + `requirements.txt`, no `vercel.json`. Vercel project Root Directory = `backend`.
+- `backend/`: FastAPI trade ingest API. `trades.py` holds the app and `POST /api/trades`. Request models live in `models/` (one class per file). Vercel only auto-detects files like `main.py`, so `pyproject.toml` sets `[tool.vercel] entrypoint = "trades:app"`. No `vercel.json`. Vercel project Root Directory = `backend`.
 - `backend/tests/`: pytest tests. `backend/pytest.ini` puts `backend/` on the import path.
 - `docker-compose.yml` (repo root): runs `frontend` and `backend` together.
 - `transform_trades.py` (repo root): one-off script that turns a Robinhood CSV into rows for the `trades` table. Not deployed.
@@ -13,7 +13,7 @@ Options trading journal. Two independent apps in one repo, both on Supabase: a R
 ## Commands
 - Frontend: `cd frontend && npm install && npm start` (dev), `npm run build`, `npm test`.
 - Backend tests: `cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest`.
-- Backend locally without Docker: `cd backend && pip install uvicorn && set -a; source .env; set +a; uvicorn main:app --reload`.
+- Backend locally without Docker: `cd backend && pip install uvicorn && set -a; source .env; set +a; uvicorn trades:app --reload`.
 - Docker: `docker compose up --build -d` from the repo root. Frontend (nginx) on `http://localhost`. Backend (uvicorn `--reload`, `backend/` mounted) on `http://localhost:8001/api/trades`. Host port 8001 because 8000 is often taken on this machine.
 
 ## Env vars

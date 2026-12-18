@@ -1,0 +1,3 @@
+# Vercel only auto-detects main.py, app.py, index.py and similar, so point it at trades.py.
+[tool.vercel]
+entrypoint = "trades:app"

@@ -1,46 +1,18 @@
 """ProfitPath backend: trade ingest API at POST /api/trades.
 
-Vercel detects this file as a FastAPI app. Locally it runs with uvicorn (see Dockerfile).
+Vercel finds this app through tool.vercel.entrypoint in pyproject.toml. Locally it runs with uvicorn (see Dockerfile).
 """
 
 import os
-from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
 from supabase import Client, create_client
 
+from models import IngestRequest, TradeIn
+
 app = FastAPI()
-
-
-class TradeIn(BaseModel):
-    # Reject unknown fields so a typo from an agent fails loudly instead of being dropped.
-    model_config = ConfigDict(extra="forbid")
-
-    symbol: str = Field(min_length=1)
-    position_type: int = Field(ge=1, le=2)  # 1 = call, 2 = put, matching getTradeTypeNumber in frontend/src/utils/calculations.js
-    entry_price: float = Field(ge=0)
-    exit_price: Optional[float] = Field(default=None, ge=0)
-    quantity: int = Field(gt=0)
-    entry_date: datetime
-    exit_date: Optional[datetime] = None
-    option: str = ""
-    result: Optional[int] = Field(default=None, ge=0, le=1)  # 0 = loss, 1 = win
-    profit: Optional[float] = None
-    source: str = "API"
-    reasoning: str = ""
-    notes: str = ""
-
-
-class IngestRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    # Optional: falls back to the DEFAULT_ACCOUNT_ID env var, so agents can send only trades.
-    account_id: Optional[UUID] = None
-    # shortcut: 1000 trades per request keeps one insert inside Vercel's body and time limits, raise it if real imports need more.
-    trades: List[TradeIn] = Field(min_length=1, max_length=1000)
 
 
 def get_supabase_client() -> Client:

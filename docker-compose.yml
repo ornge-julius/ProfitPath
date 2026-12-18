@@ -18,4 +18,5 @@ services:
     # Mount the source and reload on save, so code edits show up without a rebuild.
     volumes:
       - ./backend:/app
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    # Cap the shutdown wait for open requests so Docker does not have to SIGKILL uvicorn.
+    command: ["uvicorn", "trades:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--timeout-graceful-shutdown", "1"]

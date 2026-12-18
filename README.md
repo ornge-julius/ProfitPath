@@ -74,7 +74,9 @@ frontend/                    # React app (CRA), served by nginx in Docker
 ├── nginx.conf
 └── .env                     # REACT_APP_* values (not committed)
 backend/                     # FastAPI trade ingest API
-├── main.py                  # The FastAPI app (Vercel detects it on its own)
+├── trades.py                # The FastAPI app and POST /api/trades
+├── models/                  # Pydantic request models (TradeIn, IngestRequest)
+├── pyproject.toml           # Points Vercel at trades.py
 ├── tests/                   # pytest tests
 ├── requirements.txt         # Runtime dependencies
 ├── requirements-dev.txt     # Test dependencies
@@ -357,7 +359,7 @@ You can run the application using Docker Compose, which simplifies the setup pro
 
 ## Trade Ingest API
 
-`POST /api/trades` inserts trades that are already parsed into JSON. It is built for agents and scripts that read broker exports and upload the results. The code is in `backend/main.py`. It runs as its own service, separate from the React app (see [Deployment](#deployment)).
+`POST /api/trades` inserts trades that are already parsed into JSON. It is built for agents and scripts that read broker exports and upload the results. The route is in `backend/trades.py` and the request models are in `backend/models/`. It runs as its own service, separate from the React app (see [Deployment](#deployment)).
 
 ### Authentication
 
@@ -439,7 +441,7 @@ With Docker, `docker compose up --build -d` starts the API at `http://localhost:
 cd backend
 pip install -r requirements.txt uvicorn
 set -a; source .env; set +a
-uvicorn main:app --reload
+uvicorn trades:app --reload
 ```
 
 `uvicorn` is not in `requirements.txt` because Vercel does not need it.
@@ -451,7 +453,7 @@ Frontend and backend deploy as two Vercel projects from this one repo:
 | Vercel project | Root Directory | Framework | Environment variables |
 |----------------|----------------|-----------|-----------------------|
 | Frontend | `frontend` | Create React App (auto-detected) | `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, plus any other `REACT_APP_*` values |
-| Backend | `backend` | FastAPI (auto-detected from `main.py` and `requirements.txt`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `DEFAULT_ACCOUNT_ID` |
+| Backend | `backend` | FastAPI (entrypoint `trades.py`, set in `pyproject.toml`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `DEFAULT_ACCOUNT_ID` |
 
 Neither project needs a `vercel.json`. The backend gets its own URL, for example `https://<backend-project>.vercel.app/api/trades`. The React app does not call the backend, so no CORS setup is needed.
 
@@ -460,7 +462,7 @@ Neither project needs a `vercel.json`. The backend gets its own URL, for example
 1. In Vercel, choose **Add New… → Project** and import this repo again. One repo can back several projects.
 2. Set **Root Directory** to `backend`. The Framework Preset should show **FastAPI**. Leave the build and output settings empty.
 3. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` for Production and Preview. They are the same values as the frontend's `REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE_ANON_KEY`.
-4. Deploy. Vercel installs `backend/requirements.txt` and runs `main.py` on Python 3.12.
+4. Deploy. Vercel installs `backend/requirements.txt` and runs `trades.py` on Python 3.12.
 5. Check it: a `POST /api/trades` with no token should return `401 {"detail":"Missing Bearer token"}`. Interactive docs are at `/docs`.
 
 ### Deployment notes
