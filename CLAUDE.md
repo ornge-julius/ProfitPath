@@ -18,7 +18,7 @@ Options trading journal. Two independent apps in one repo, both on Supabase: a R
 
 ## Env vars
 - `frontend/.env`: `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, idle timeout values. Baked into the bundle at build time, including the Docker build, which reads `frontend/.env` inside the image.
-- `backend/.env` (template: `backend/.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Read at runtime.
+- `backend/.env` (template: `backend/.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `DEFAULT_ACCOUNT_ID` (used when a request leaves out `account_id`). Read at runtime. Real ids belong here or in Vercel env vars, never in code, tests or docs.
 - The root `.env` holds placeholders only. Nothing reads it, and it is not tracked.
 - The repo is public. The root `.gitignore` ignores `.env` and `.env.*` at any depth, and only `.env.example` files are committed. Never commit real values, and never use `git add -f` on an env file.
 

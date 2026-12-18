@@ -67,6 +67,8 @@ class FakeSupabase:
 
 @pytest.fixture
 def fake_supabase(monkeypatch):
+    # Keep a DEFAULT_ACCOUNT_ID from the developer's shell out of the tests
+    monkeypatch.delenv("DEFAULT_ACCOUNT_ID", raising=False)
     fake = FakeSupabase()
     monkeypatch.setattr(main, "get_supabase_client", lambda: fake)
     return fake
@@ -189,4 +191,40 @@ def test_account_not_found_or_not_owned_returns_404(client, fake_supabase):
     fake_supabase.account_rows = []
     response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
     assert response.status_code == 404
+    assert fake_supabase.inserted_rows is None
+
+
+DEFAULT_ACCOUNT_ID = "44444444-4444-4444-4444-444444444444"
+
+
+def test_missing_account_id_uses_default_from_env(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv("DEFAULT_ACCOUNT_ID", DEFAULT_ACCOUNT_ID)
+    response = client.post("/api/trades", json={"trades": [make_trade()]}, headers=AUTH_HEADER)
+
+    assert response.status_code == 201
+    assert fake_supabase.account_filters["id"] == DEFAULT_ACCOUNT_ID
+    assert fake_supabase.inserted_rows[0]["account_id"] == DEFAULT_ACCOUNT_ID
+    assert fake_supabase.inserted_rows[0]["user_id"] == USER_ID
+
+
+def test_account_id_in_body_overrides_default(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv("DEFAULT_ACCOUNT_ID", DEFAULT_ACCOUNT_ID)
+    response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
+
+    assert response.status_code == 201
+    assert fake_supabase.inserted_rows[0]["account_id"] == ACCOUNT_ID
+
+
+def test_missing_account_id_without_default_returns_400(client, fake_supabase):
+    response = client.post("/api/trades", json={"trades": [make_trade()]}, headers=AUTH_HEADER)
+
+    assert response.status_code == 400
+    assert fake_supabase.inserted_rows is None
+
+
+def test_invalid_default_account_id_returns_500(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv("DEFAULT_ACCOUNT_ID", "not-a-uuid")
+    response = client.post("/api/trades", json={"trades": [make_trade()]}, headers=AUTH_HEADER)
+
+    assert response.status_code == 500
     assert fake_supabase.inserted_rows is None

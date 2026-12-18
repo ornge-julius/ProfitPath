@@ -240,7 +240,7 @@ You can run the application using Docker Compose, which simplifies the setup pro
 
 2.  **Environment Variables**: each app reads its own file.
     - `frontend/.env`: the `REACT_APP_*` values (see [Supabase Configuration](#supabase-configuration)). They are baked into the React build, so rebuild after changing them.
-    - `backend/.env`: copy `backend/.env.example` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY`. These are the same Supabase URL and anon key the frontend uses.
+    - `backend/.env`: copy `backend/.env.example` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY`. These are the same Supabase URL and anon key the frontend uses. Optionally set `DEFAULT_ACCOUNT_ID` to the account trades go to when a request leaves out `account_id`. Run `docker compose up -d` after changing it, because hot reload does not reread env vars.
 
 3.  **Run with Docker**:
     - Start both apps in detached mode:
@@ -417,7 +417,7 @@ curl -X POST https://<your-backend>/api/trades \
 
 Rules:
 - Only JSON is accepted. Unknown fields return `422`, so a typo fails instead of being dropped.
-- `account_id` comes from the top level of the body and must be one of your accounts. `user_id` is that account's owner (`users.id`), looked up on the server. Do not send either on each trade.
+- `account_id` goes at the top level of the body and must be one of your accounts. It is optional when the backend has `DEFAULT_ACCOUNT_ID` set, so an agent can send only `trades`. `user_id` is the account's owner (`users.id`), looked up on the server. Do not send either on each trade.
 - Send 1 to 1000 trades per request. They go in as one insert, so either all of them are saved or none are.
 
 ### Responses
@@ -425,6 +425,7 @@ Rules:
 | Status | Meaning |
 |--------|---------|
 | `201` | Saved. Body: `{"inserted": n, "ids": [...]}` |
+| `400` | No `account_id` in the body and no `DEFAULT_ACCOUNT_ID` set |
 | `401` | Missing, invalid, or expired token |
 | `404` | `account_id` does not exist or is not yours |
 | `422` | Body is not valid JSON or does not match the schema |
@@ -450,7 +451,7 @@ Frontend and backend deploy as two Vercel projects from this one repo:
 | Vercel project | Root Directory | Framework | Environment variables |
 |----------------|----------------|-----------|-----------------------|
 | Frontend | `frontend` | Create React App (auto-detected) | `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, plus any other `REACT_APP_*` values |
-| Backend | `backend` | FastAPI (auto-detected from `main.py` and `requirements.txt`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY` |
+| Backend | `backend` | FastAPI (auto-detected from `main.py` and `requirements.txt`) | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `DEFAULT_ACCOUNT_ID` |
 
 Neither project needs a `vercel.json`. The backend gets its own URL, for example `https://<backend-project>.vercel.app/api/trades`. The React app does not call the backend, so no CORS setup is needed.
 
