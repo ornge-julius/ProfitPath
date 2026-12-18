@@ -1,0 +1,6 @@
+node_modules
+
+# Secrets: never commit real env files, at any depth. Templates named .env.example stay committed.
+.env
+.env.*
+!.env.example
