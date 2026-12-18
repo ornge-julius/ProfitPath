@@ -384,7 +384,7 @@ curl -X POST https://<your-backend>/api/trades \
 
 ```json
 {
-  "account_id": "f5bf8559-5779-47ce-ba65-75737aed3622",
+  "account_id": "<your-account-id>",
   "trades": [
     {
       "symbol": "SPY",
