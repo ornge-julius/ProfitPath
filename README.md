@@ -453,6 +453,21 @@ Frontend and backend deploy as two Vercel projects from this one repo:
 
 Neither project needs a `vercel.json`. The backend gets its own URL, for example `https://<backend-project>.vercel.app/api/trades`. The React app does not call the backend, so no CORS setup is needed.
 
+### Setting up the backend project
+
+1. In Vercel, choose **Add New… → Project** and import this repo again. One repo can back several projects.
+2. Set **Root Directory** to `backend`. The Framework Preset should show **FastAPI**. Leave the build and output settings empty.
+3. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` for Production and Preview. They are the same values as the frontend's `REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE_ANON_KEY`.
+4. Deploy. Vercel installs `backend/requirements.txt` and runs `main.py` on Python 3.12.
+5. Check it: a `POST /api/trades` with no token should return `401 {"detail":"Missing Bearer token"}`. Interactive docs are at `/docs`.
+
+### Deployment notes
+
+- **Preview URLs are protected by default.** Vercel Authentication sits in front of preview deployments, so a script or agent gets a Vercel login page or 401 instead of reaching FastAPI. FastAPI's own errors are JSON with a `detail` field. Send agents to the production domain, or turn off **Settings → Deployment Protection → Vercel Authentication** on the backend project.
+- **Both projects build on every push.** To skip a build when its folder did not change, set **Settings → Git → Ignored Build Step** in each project to `git diff --quiet HEAD^ HEAD -- .`.
+- **Env var changes need a redeploy** before they take effect.
+- **Secrets stay out of git.** The root `.gitignore` ignores `.env` and `.env.*` in every folder. Only `.env.example` templates are committed. Set real values in Vercel and in your local `frontend/.env` and `backend/.env`.
+
 ## Development Notes
 
 ### Code Quality

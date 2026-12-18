@@ -19,7 +19,13 @@ Options trading journal. Two independent apps in one repo, both on Supabase: a R
 ## Env vars
 - `frontend/.env`: `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_DEMO_USER_ID`, `REACT_APP_DEMO_AUTH_USER_ID`, idle timeout values. Baked into the bundle at build time, including the Docker build, which reads `frontend/.env` inside the image.
 - `backend/.env` (template: `backend/.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Read at runtime.
-- The root `.env` holds placeholders only. Nothing reads it.
+- The root `.env` holds placeholders only. Nothing reads it, and it is not tracked.
+- The repo is public. The root `.gitignore` ignores `.env` and `.env.*` at any depth, and only `.env.example` files are committed. Never commit real values, and never use `git add -f` on an env file.
+
+## Deployment (Vercel)
+- Two Vercel projects from this repo: Root Directory `frontend` (CRA) and Root Directory `backend` (FastAPI, auto-detected). Neither uses `vercel.json`.
+- Backend Vercel env vars: `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Frontend Vercel env vars: the `REACT_APP_*` values.
+- Preview deployments sit behind Vercel Authentication by default, so API calls to a preview URL get a Vercel 401 or login page, not FastAPI. FastAPI errors are JSON with `detail`.
 
 ## Data conventions
 - `trades.position_type`: `1` = CALL, `2` = PUT (`getTradeTypeNumber` in `frontend/src/utils/calculations.js`). The UI ignores other values. `transform_trades.py` still writes `0` for puts, so fix that before using it again.
