@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-import main
+import trades
 
 # Made-up ids. The tests use a fake Supabase client, so never put real ids here.
 ACCOUNT_ID = "11111111-1111-1111-1111-111111111111"
@@ -70,13 +70,13 @@ def fake_supabase(monkeypatch):
     # Keep a DEFAULT_ACCOUNT_ID from the developer's shell out of the tests
     monkeypatch.delenv("DEFAULT_ACCOUNT_ID", raising=False)
     fake = FakeSupabase()
-    monkeypatch.setattr(main, "get_supabase_client", lambda: fake)
+    monkeypatch.setattr(trades, "get_supabase_client", lambda: fake)
     return fake
 
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    return TestClient(trades.app)
 
 
 def make_trade(**overrides):
