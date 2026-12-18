@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 import main
 
 ACCOUNT_ID = "f5bf8559-5779-47ce-ba65-75737aed3622"
-USER_ID = "7c2bb6e3-c000-4c1d-8402-d83c96bfadd0"
+AUTH_USER_ID = "8d0006d6-2ca5-4f58-adab-2571cb2a14ff"  # Supabase auth id from the token
+USER_ID = "7c2bb6e3-c000-4c1d-8402-d83c96bfadd0"  # users.id, what trades.user_id references
 AUTH_HEADER = {"Authorization": "Bearer good-token"}
 
 
@@ -16,21 +17,36 @@ class FakeSupabase:
     def __init__(self, valid_token="good-token", insert_error=None):
         self.valid_token = valid_token
         self.insert_error = insert_error
+        # Rows the accounts lookup returns. Set to [] to simulate a missing or foreign account.
+        self.account_rows = [{"user_id": USER_ID}]
         self.postgrest_token = None
         self.inserted_rows = None
+        self.current_table = None
+        self.account_filters = {}
         self.auth = SimpleNamespace(get_user=self.get_user)
         self.postgrest = SimpleNamespace(auth=self.set_postgrest_token)
 
     def get_user(self, token):
         if token != self.valid_token:
             raise Exception("invalid JWT")
-        return SimpleNamespace(user=SimpleNamespace(id=USER_ID))
+        return SimpleNamespace(user=SimpleNamespace(id=AUTH_USER_ID))
 
     def set_postgrest_token(self, token):
         self.postgrest_token = token
 
     def table(self, name):
-        assert name == "trades"
+        assert name in ("accounts", "trades")
+        self.current_table = name
+        return self
+
+    def select(self, columns):
+        return self
+
+    def eq(self, column, value):
+        self.account_filters[column] = value
+        return self
+
+    def limit(self, count):
         return self
 
     def insert(self, rows):
@@ -38,6 +54,8 @@ class FakeSupabase:
         return self
 
     def execute(self):
+        if self.current_table == "accounts":
+            return SimpleNamespace(data=self.account_rows)
         if self.insert_error:
             raise Exception(self.insert_error)
         data = []
@@ -137,7 +155,10 @@ def test_rows_get_ownership_from_server_and_insert_as_user(client, fake_supabase
     assert response.status_code == 201
     assert response.json() == {"inserted": 2, "ids": [1, 2]}
     assert fake_supabase.postgrest_token == "good-token"
+    # The account lookup is scoped to the caller's auth id
+    assert fake_supabase.account_filters == {"id": ACCOUNT_ID, "auth_user_id": AUTH_USER_ID}
     for row in fake_supabase.inserted_rows:
+        # users.id from the account, not the auth id from the token
         assert row["user_id"] == USER_ID
         assert row["account_id"] == ACCOUNT_ID
         assert row["source"] == "API"
@@ -161,3 +182,10 @@ def test_zero_position_type_is_rejected(client, fake_supabase):
     body = make_body([make_trade(position_type=0)])
     response = client.post("/api/trades", json=body, headers=AUTH_HEADER)
     assert response.status_code == 422
+
+
+def test_account_not_found_or_not_owned_returns_404(client, fake_supabase):
+    fake_supabase.account_rows = []
+    response = client.post("/api/trades", json=make_body(), headers=AUTH_HEADER)
+    assert response.status_code == 404
+    assert fake_supabase.inserted_rows is None

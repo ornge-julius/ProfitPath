@@ -417,7 +417,7 @@ curl -X POST https://<your-backend>/api/trades \
 
 Rules:
 - Only JSON is accepted. Unknown fields return `422`, so a typo fails instead of being dropped.
-- `user_id` comes from the token and `account_id` from the top level of the body. Do not send them on each trade.
+- `account_id` comes from the top level of the body and must be one of your accounts. `user_id` is that account's owner (`users.id`), looked up on the server. Do not send either on each trade.
 - Send 1 to 1000 trades per request. They go in as one insert, so either all of them are saved or none are.
 
 ### Responses
@@ -426,6 +426,7 @@ Rules:
 |--------|---------|
 | `201` | Saved. Body: `{"inserted": n, "ids": [...]}` |
 | `401` | Missing, invalid, or expired token |
+| `404` | `account_id` does not exist or is not yours |
 | `422` | Body is not valid JSON or does not match the schema |
 | `400` | Supabase refused the insert (for example, row-level security) |
 

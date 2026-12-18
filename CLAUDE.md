@@ -36,6 +36,6 @@ Options trading journal. Two independent apps in one repo, both on Supabase: a R
 ## Trade ingest API rules
 - Auth is a Supabase user access token (`Authorization: Bearer <jwt>`). The insert runs as that user under RLS. Never add the service-role key.
 - Request models use `extra="forbid"`. Keep it, so bad agent payloads fail loudly.
-- `user_id` and `account_id` are set on the server, never taken from each trade.
+- `user_id` and `account_id` are set on the server, never taken from each trade. `trades.user_id` references `users.id`, not the auth id, so the API reads it from `accounts.user_id` for an account whose `auth_user_id` matches the token. No match returns 404.
 - A batch is one insert, so it is all or nothing. Keep it that way.
 - Python on Vercel is 3.12, but keep the code working on 3.9 (use `Optional[...]`, not `X | None`).

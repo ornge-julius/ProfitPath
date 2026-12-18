@@ -81,10 +81,24 @@ def ingest_trades(request: IngestRequest, authorization: Optional[str] = Header(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     if user_response is None or user_response.user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    user_id = user_response.user.id
+    auth_user_id = user_response.user.id
 
-    # Run the insert as this user so RLS policies apply.
+    # Run the queries as this user so RLS policies apply.
     client.postgrest.auth(token)
+
+    # trades.user_id references users.id, not the auth id, so take it from the caller's own account.
+    # This also stops a caller from writing into an account that is not theirs.
+    account_response = (
+        client.table("accounts")
+        .select("user_id")
+        .eq("id", str(request.account_id))
+        .eq("auth_user_id", auth_user_id)
+        .limit(1)
+        .execute()
+    )
+    if not account_response.data:
+        raise HTTPException(status_code=404, detail="Account not found")
+    user_id = account_response.data[0]["user_id"]
 
     rows = []
     for trade in request.trades:
