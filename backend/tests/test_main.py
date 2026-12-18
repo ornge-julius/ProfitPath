@@ -5,9 +5,10 @@ from fastapi.testclient import TestClient
 
 import main
 
-ACCOUNT_ID = "f5bf8559-5779-47ce-ba65-75737aed3622"
-AUTH_USER_ID = "8d0006d6-2ca5-4f58-adab-2571cb2a14ff"  # Supabase auth id from the token
-USER_ID = "7c2bb6e3-c000-4c1d-8402-d83c96bfadd0"  # users.id, what trades.user_id references
+# Made-up ids. The tests use a fake Supabase client, so never put real ids here.
+ACCOUNT_ID = "11111111-1111-1111-1111-111111111111"
+AUTH_USER_ID = "22222222-2222-2222-2222-222222222222"  # Supabase auth id from the token
+USER_ID = "33333333-3333-3333-3333-333333333333"  # users.id, what trades.user_id references
 AUTH_HEADER = {"Authorization": "Bearer good-token"}
 
 
