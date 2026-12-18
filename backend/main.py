@@ -37,7 +37,8 @@ class TradeIn(BaseModel):
 class IngestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    account_id: UUID
+    # Optional: falls back to the DEFAULT_ACCOUNT_ID env var, so agents can send only trades.
+    account_id: Optional[UUID] = None
     # shortcut: 1000 trades per request keeps one insert inside Vercel's body and time limits, raise it if real imports need more.
     trades: List[TradeIn] = Field(min_length=1, max_length=1000)
 
@@ -81,14 +82,39 @@ def ingest_trades(request: IngestRequest, authorization: Optional[str] = Header(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     if user_response is None or user_response.user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    user_id = user_response.user.id
+    auth_user_id = user_response.user.id
 
-    # Run the insert as this user so RLS policies apply.
+    # Run the queries as this user so RLS policies apply.
     client.postgrest.auth(token)
+
+    if request.account_id is not None:
+        account_id = str(request.account_id)
+    else:
+        default_account_id = os.environ.get("DEFAULT_ACCOUNT_ID", "").strip()
+        if not default_account_id:
+            raise HTTPException(status_code=400, detail="account_id is required because DEFAULT_ACCOUNT_ID is not set")
+        try:
+            account_id = str(UUID(default_account_id))
+        except ValueError:
+            raise HTTPException(status_code=500, detail="DEFAULT_ACCOUNT_ID is not a valid UUID")
+
+    # trades.user_id references users.id, not the auth id, so take it from the caller's own account.
+    # This also stops a caller from writing into an account that is not theirs.
+    account_response = (
+        client.table("accounts")
+        .select("user_id")
+        .eq("id", account_id)
+        .eq("auth_user_id", auth_user_id)
+        .limit(1)
+        .execute()
+    )
+    if not account_response.data:
+        raise HTTPException(status_code=404, detail="Account not found")
+    user_id = account_response.data[0]["user_id"]
 
     rows = []
     for trade in request.trades:
-        rows.append(build_row(trade, str(request.account_id), user_id))
+        rows.append(build_row(trade, account_id, user_id))
 
     # One insert call, so the whole batch is written or none of it is.
     try:
